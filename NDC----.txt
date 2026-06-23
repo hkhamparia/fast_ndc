@@ -1,0 +1,465 @@
+IP-Tables:
+
+
+sudo yum install iptables-nft-services -y
+   53  # Start the service
+   54  sudo systemctl start iptables
+   55  # Enable it to run on boot
+   56  sudo systemctl enable iptables
+   57  # Check the status
+   58  sudo systemctl status iptables
+   59  sudo iptables -L
+   60  cat /proc/sys/net/ipv4/ip_forward
+   61  echo 1|sudo tee /proc/sys/net/ipv4/ip_forward
+   62  cat /proc/sys/net/ipv4/ip_forward
+   # ip forwarding permanent
+       sudo vim /etc/sysctl.conf
+       add---->  net.IPv4.ip_forward = 1
+   63  iptables -I FORWARD -p udp --dport 53 -d 192.168.72.20 -j ACCEPT
+   64  sudo iptables -I FORWARD -p udp --dport 53 -d 192.168.72.20 -j ACCEPT
+   65  sudo iptables -I FORWARD 2 -p udp --sport 53 -s 192.168.72.20 -j ACCEPT
+   66  sudo iptables -L
+   67  iptables -t nat -I POSTROUTING 1 -s 192.168.25.0/24 -o ens160 -j MASQUERADE 
+   68  sudo iptables -t nat -I POSTROUTING 1 -s 192.168.25.0/24 -o ens160 -j MASQUERADE 
+   69  iptables -N cdac
+   70  sudo iptables -N cdac
+   71  sudo iptables -I FORWARD 3 -j cdac
+   72  sudo -A cdac -p tcp --dport 443 -s 192.168.25.0/24 -d www.youtube.com -m conntrack --ctstate NEW -j ACCEPT
+   73  sudo iptables -A cdac -p tcp --dport 443 -s 192.168.25.0/24 -d www.youtube.com -m conntrack --ctstate NEW -j ACCEPT
+   74  sudo iptables -A cdac -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+   75  sudo iptables -A cdac -p tcp --dport 443 -s 192.168.25.10 -d www.redhat.com -m conntrack --ctstate NEW -j ACCEPT
+   76  sudo iptables -A cdac -p tcp --dport 443 -s 192.168.25.20 -d www.google.com -m conntrack --ctstate NEW -j ACCEPT
+   77  iptables -L
+   78  sudo iptables -L
+   79  sudo iptables -A cdac -j RETURN
+   80  ip
+   81  ip -br a
+   82  ping 192.168.25.10
+   83  ip -br a
+   84  nmtui
+   85  ip -br a
+   
+   
+===========================================================================================================  
+   
+   
+   Iptables :-
+
+DMZ
+
+sudo iptables -L
+
+sudo iptables -t nat -L
+
+sudo iptables -t nat -A POSTROUTING -s 192.168.25.0/24 -o ens160 -j MASQUERADE
+ 
+ sudo iptables -t nat -A POSTROUTING -s 192.168.35.0/24 -o ens160 -j MASQUERADE 
+
+`````````````````````````````````````````````````````````````````````````````````
+
+Enable Forwarding :-
+
+ cat /proc/sys/net/ipv4/ip_forward
+
+sudo iptables -I FORWARD 1 -p udp -d 192.168.72.20 --dport=53 -j ACCEPT
+
+sudo iptables -I FORWARD 1 -p udp -s 192.168.72.20 --sport=53 -j ACCEPT
+
+
+```````````````````````````````````````````````````````````````````````````````
+New chain for DMZ , Private :-
+
+  sudo iptables -N dmz_chain
+
+ sudo iptables -N lan_chain 
+
+ sudo iptables -I FORWARD 3 -j dmz_chain 
+
+sudo iptables -I FORWARD 4 -j lan_chain 
+
+sudo iptables -A dmz_chain -p tcp -s 192.168.35.0/24 -m conntrack --ctstate NEW -j ACCEPT
+
+sudo iptables -A dmz_chain -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+sudo iptables -A dmz_chain -j RETURN
+
+sudo iptables -A lan_chain -p tcp -s 192.168.25.0/24 -d www.google.com --dport=443 -m conntrack --ctstate NEW -j ACCEPT
+
+sudo iptables -A lan_chain -p tcp -s 192.168.25.0/24 -d www.cdac.in --dport=443 -m conntrack --ctstate NEW -j ACCEPT
+
+sudo iptables -A lan_chain -p tcp -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+
+sudo iptables -A lan_chain -j RETURN
+
+
+
+````````````````````````````````````````````````````````````````````````````````````````````````````````
+Port Forwarding For Website Access :-
+
+sudo iptables -t nat -A PREROUTING -p tcp -i ens160 --dport=80 -j DNAT --to-destination 192.168.35.10:80 
+
+sudo iptables -I dmz_chain 3 -p tcp -d 192.168.35.10 --dport=80 -m conntrack --ctstate NEW -j ACCEPT
+
+
+Note: on machine 192.168.35.10, web server should be running
+Sudo apt/dnf install httpd/apache2
+Sudo vim /var/www/html/index.html
+
+Option1: sudo ufw allow 80
+Option2: sudo firewall-cmd --add-service=80 --permanent
+                 Sudo firewall-cmd --reload
+
+Browse 192.168.74.227- should show web page of server which in running on 192.168.35.10
+
+============================================================================================================================================
+
+
+Ipset :-
+
+yum install ipset -y
+
+#Chai 
+
+ipset create chai hash:ip timeout 60
+iptables -I INPUT 1 -m set --match-set chai src -j DROP 
+iptables -I INPUT 2 -p icmp --icmp-type echo-request -j SET --add-set chai src 
+iptables -I INPUT 3 -p tcp --dport=22 -j SET --add-set chai src 
+iptables -I INPUT 4 -p tcp --dport=80 -j SET --add-set chai src 
+
+iptables -I INPUT 2 -p icmp --icmp-type echo-request -m length --length 156: -j SET --add-set chai src
+
+iptables -R INPUT 2 -p icmp --icmp-type echo-request -m limit --limit 10/s -j SET --add-set chai src
+
+ipset del chai 192.168.74.74
+
+iptables -D INPUT 1
+iptables destroy chai
+
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Snort :-
+
+Cd  /etc/snort
+Sudo vim snort.conf
+ --> 	ipvar HOME_NET 192.168.35.0/24
+ --> 	ipvar EXTERNAL_NET !$HOME_NET
+ -->	var RULE_PATH /etc/snort/rules
+ -->	var SO_RULE_PATH /etc/snort/so_rules
+ -->	var PREPROC_RULE_PATH /etc/snort/preproc_rules
+ -->	var WHITE_LIST_PATH /etc/snort/rules
+ -->	var BLACK_LIST_PATH /etc/snort/rules
+
+(make sure to enable this in file)
+
+Cd  /etc/snort/rules
+Sudo vim local.rules
+
+alert icmp any any -> any any (msg:"Test ping";sid:1000013;)
+alert udp any any -> any 53 (msg:”LAN searching facebook”;content:”facebook”;nocase;sid:952145;)
+alert tcp $EXTERNAL_NET any -> 192.168.74.227 22 (msg:"Test SSH";sid:1000003;)
+alert icmp any any -> 192.168.74.227 any (msg:"Test big_data ping";dsize:>128;sid:1000004;)
+alert icmp any any -> 192.168.74.227 any (msg:"Ping of Death";detection_filter:track by_src,count 20,seconds 60;sid:1000044;)
+alert tcp any any -> 192.168.74.227 80 (msg:"flood web flow";flags:S;detection_filter:track by_src,count 20,seconds 60;sid:1000033;)
+
+for logs :-
+sudo snort -A console -i ens160 -c /etc/snort/snort.conf -l /var/log/snort/
+				(OR)
+sudo cat /var/log/snort/alert.fast
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+NGINX
+
+NOTE: set iptables before (remove REJECT rule from FORWARD and add MASQUERADE in NAT POSTROUTING)
+
+Sudo setenforce 0
+
+Sudo apt install nginx
+Sudo systemctl status nginx
+
+Cd /etc/nginx/
+Sudo vim nginx.conf
+
+ 41     server {
+ 42         listen       80;
+ 43         #listen       [::]:80;
+ 44         #server_name  _;
+ 45         #root         /usr/share/nginx/html;
+
+
+
+
+# Load Balancer
+Accord Line 37 
+ upstream backend {
+          server 192.168.35.10;
+          server 192.168.25.20 weight 5;
+      }
+ 	location / {
+               	 	 proxy_pass http://backend/;
+         	}
+
+# for different pages
+Accord Line 58 for 
+
+              location / {
+               	 	 proxy_pass http://192.168.25.20/;
+         	}
+ 
+         location /cdac{
+                 	proxy_pass http://192.168.35.10/;
+         	}
+ 
+Browser:	192.168.74.227/
+Browser:	192.168.74.227/cdac
+
+Note: ON client web server should be run
+
+------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+nginx Loadbalancing + Reverse Proxy :-
+
+Cd /etc/nginx/
+Sudo vim nginx.conf
+
+ Loadbalancing
+
+ 36     include /etc/nginx/conf.d/*.conf;
+ 37     upstream backend {
+ 38         server 192.168.25.10;
+ 39         server 192.168.25.20;
+ 40     }
+ 41     server {
+ 42         listen       80;
+ 43 #        listen       [::]:80;
+ 44 #        server_name  _;
+ 45 #        root         /usr/share/nginx/html;
+ 46 
+ 47         # Load configuration files for the default server block.
+ 48         include /etc/nginx/default.d/*.conf;
+ 49 
+ 50         error_page 404 /404.html;
+ 51         location = /404.html {
+ 52         }
+ 53         location = / {
+ 54                 proxy_pass http://backend/;
+ 55         }
+ 56         location = /cdac {
+ 57                 proxy_pass http://192.168.25.10/;
+
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Fail2ban
+
+Machine a :
+
+1. Install + start + enable 
+sudo yum install epel-release -y
+sudo yum install fail2ban -y
+sudo systemctl status fail2ban
+cd /etc/fail2ban/
+ ls
+ sudo cp jail.conf jail.local 
+ cd jail.d/
+  ls
+ sudo vim sshd.local
+
+[sshd]
+enabled=true
+maxretry=5
+bantime=1h
+findtime=3m
+bantime.increment=true
+bantime.factor=2
+
+
+sudo fail2ban-client status
+ sudo systemctl restart fail2ban
+
+On other machine:
+ 
+Ping machine a
+
+Machine a: 
+
+ hostname -I
+ sudo fail2ban-client status sshd
+ sudo fail2ban-client get sshd banip
+ sudo fail2ban-client get sshd banip --with-time
+
+------------------------------------------------------------------------------------------------------------------------------
+
+
+***Extra***
+
+--------------------------------------------------------------------------------------------------------------------
+fail2ban commands history 
+sudo apt-get install fail2ban -y
+  831  cd /etc/fail2ban/
+  832  ls
+  833  sudo cp jail.conf jail.local
+  834  ls
+  835  cd jail.d/
+  836  ls
+  837  sudo vim banip.local
+  838  sudo systemctl reload fail2ban
+  839  sudo systemctl start fail2ban
+  840  sudo systemctl enable fail2ban
+  841  fail2ban-client status
+  842  sudo fail2ban-client status
+  843  sudo fail2ban-client status sshd
+  844  ip -br a
+
+
+-------------------------------------------------------------------------------------------------------------------------
+
+ipset icmp/ssh/http block :
+iptables -I INPUT 1 -m set --match-set batman src -j DROP 
+iptables -I INPUT 2 -p icmp --icmp-type=echo-request -j SET --add-set batman src
+
+
+=================================================================================================================================================================================
+
+
+NAGIOS :-
+
+  On server
+sudo apt update
+ 
+----------------------------------------------------------------------------------------------------------------------------
+
+sudo apt install nagios4 monitoring-plugins nagios-nrpe-plugin apache2 -y
+
+sudo systemctl enable nagios4
+sudo systemctl start nagios4
+sudo systemctl enable apache2
+sudo systemctl start apache2
+sudo systemctl status nagios4
+sudo systemctl status apache2
+
+sudo htpasswd -c /etc/nagios4/htdigest.users nagiosadmin
+
+Enter a password when prompted. Then restart Apache:
+sudo systemctl restart apache2
+Open the dashboard in browser:
+http://<server ip>/nagios4
+
+------------------------------------------------------------------------
+On client
+``````````
+sudo apt update
+sudo apt install nagios-nrpe-server monitoring-plugins -y
+
+sudo nano /etc/nagios/nrpe.cfg
+	allowed_hosts=127.0.0.1,<server ip>
+
+sudo systemctl restart nagios-nrpe-server
+sudo systemctl enable nagios-nrpe-server
+sudo systemctl status nagios-nrpe-server
+
+On server
+`````````
+/usr/lib/nagios/plugins/check_nrpe -H <client ip>
+
+sudo nano /etc/nagios4/conf.d/client1.cfg
+
+	define host {
+		use			generic-host
+		host_name		client1 
+		alias			Ubuntu Client
+		address			<client ip>
+		max_check_attempts	3
+		contact_groups		admins	
+	}
+
+
+	define service {
+ 		use                     generic-service
+   		host_name               client1
+    		service_description     HTTP Service
+    		check_command           check_http
+	}
+	
+	define service {
+    		use                     generic-service
+    		host_name               client1
+    		service_description     CPU Load
+    		check_command           check_nrpe!check_load
+	}
+
+	define service {
+ 		use                     generic-service
+    		host_name               client1
+    		service_description     HTTPS Service
+    		check_command           check_https
+	}
+
+	
+But first, check if check_https command exists:
+
+grep -R "check_https" /etc/nagios4/
+
+If it does not exist, add this command on Nagios Server:
+
+sudo nano /etc/nagios4/conf.d/commands.cfg
+
+Add:
+
+define command {
+    command_name    check_https
+    command_line    /usr/lib/nagios/plugins/check_http -H '$HOSTADDRESS$' -S
+}
+
+
+to check
+````````
+sudo nagios4 -v /etc/nagios4/nagios.cfg
+sudo systemctl restart nagios4
+  845  sudo fail2ban-client status sshd
+  
+  
+==================================================================================================================================================================================
+
+
+PFSENSE:                            ## some steps might be different
+
+"""pfSense Firewall, Squid, and SquidGuard Installation & Configuration Guide
+========================================================================
+
+Step 1: Initial System Boot & Network Setup
+-------------------------------------------
+Boot pfSense firewall successfully -> Select Console Option 2 to Set interface IP address -> Configure WAN via DHCP (IPv4 = y, IPv6 = n) -> Configure LAN Interface -> Assign Static IPv4: 192.168.25.5 -> Subnet Bit Count: 24 (255.255.255.0) -> Disable DHCP server on LAN -> Disable IPv6 on LAN -> Verify access URL: https://192.168.25.5/
+
+Step 2: Admin Password Reset & Initial Web Wizard
+--------------------------------------------------
+Select Console Option 3 -> Reset admin account configuration and privileges -> Set new password -> Open web browser -> Login to WebConfigurator with admin credentials -> General Information: Hostname: pfSense, Domain: home.arpa -> Time Server Information: NTP Server: 2.pfsense.pool.ntp.org, Timezone: Asia/Kolkata -> Confirm LAN Settings (192.168.25.5/24) -> Reload Configuration -> Complete Setup Wizard -> Verify Dashboard Status
+
+Step 3: Proxy Package Installation
+----------------------------------
+Navigate to System > Package Manager > Available Packages -> Search for "squid" -> Install Lightsquid (3.0.7.5) -> Install squid (0.5.3) -> Install squidGuard (1.16.23) -> Go to Installed Packages -> Verify all three proxy-related packages are successfully installed
+
+Step 4: Squid Proxy Configuration
+---------------------------------
+Navigate to Services > Squid Proxy Server -> Authentication Tab -> Set Authentication Method to "Local" -> Configure Authentication TTL and Processes -> Cache Management Tab -> Set Local Cache Parameters (Replacement Policy: Heap LFUDA, Low-Water Mark: 90%, High-Water Mark: 95%) -> General Tab -> Check "Enable Squid Proxy" -> Set Proxy Interfaces to WAN, LAN, loopback -> Set Proxy Port to 3128 -> Set Hostname, Admin Email, and Header Customizations -> Save settings
+
+Step 5: User Creation & Whitelist Target Categories
+---------------------------------------------------
+Squid Proxy Server > Users Tab -> Create user "ditiss" -> Create user "dbda" -> Go to Services > SquidGuard Proxy Filter > Target Categories Tab -> Create "ditiss_whitelist" (Domains: centos.org, redhat.com, amazon.com, aws.amazon.com, microsoft.com, azure.microsoft.com, kali.org, kali-linux.org) -> Create "dbda_whitelist" (Domains: python.org, oracle.com, ibm.com, microsoft.com) -> Create "common_whitelist" (Domains: google.com, gmail.com, bing.com, cdac.in) -> Create "social_sites" (Domains: facebook.com, instagram.com, twitter.com, x.com, linkedin.com, snapchat.com)
+
+Step 6: Time-Based Policies & ACL Rules Configuration
+-----------------------------------------------------
+SquidGuard > Times Tab -> Create "social_time" -> Set weekly time range restriction to 14:00-17:00 (3 hours) -> Groups ACL Tab -> Create group rules for "ditiss" and "dbda" -> Map both groups to "social_time" policy -> Common ACL Tab -> Configure Target Rules (Set whitelists to 'access allow' and restricted items/blacklists to 'deny') -> General Settings Tab -> Check "Enable" to activate squidGuard -> Click Save -> Click Apply to start URL filtering service
+
+Step 7: Client Browser Connection & Verification
+------------------------------------------------
+Open client browser network settings -> Choose Manual Proxy Configuration -> Set HTTP/HTTPS Proxy: 192.168.25.5, Port: 3128 -> Attempt to browse -> Authenticate via login prompt using user credentials ("ditiss" or "dbda") -> Verify website access restrictions (e.g., restricted domains return Error 503 / Access Denied)
+
+Step 8: Lightsquid Reporting Setup & Analysis
+---------------------------------------------
+Navigate to Status > Squid Proxy Reports -> Settings Tab -> Set Lightsquid Web Port to 7445 -> Enable SSL -> Configure Web User/Password -> Click "Open Lightsquid" -> View and analyze user web access logs, cumulative bytes, hit ratios, and visited sites
+"""
+
+
+
+
+
